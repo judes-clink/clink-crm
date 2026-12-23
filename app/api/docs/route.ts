@@ -7,6 +7,15 @@ const PAGE = 1000;
 const reply = (body: object, status = 200) =>
   NextResponse.json(body, { status, headers: { "cache-control": "private, no-store" } });
 
+// Says which database the site is pointed at and what kind of key it has, never the key itself.
+function setup() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? "";
+  const address = /^\s*https:\/\/[a-z0-9]+\.supabase\.co[\/a-z0-9]*\s*$/i.test(url) ? url : "not a Supabase project address";
+  const kind = key.startsWith("sb_publishable_") ? "publishable" : key.startsWith("sb_secret_") ? "secret" : key.startsWith("eyJ") ? "legacy" : key ? "unrecognised" : "missing";
+  return { address, key: kind, keyHasSpaces: key !== key.trim() };
+}
+
 async function teamClient() {
   const supabase = await createClient();
   const { data } = await supabase.auth.getClaims();
@@ -25,7 +34,7 @@ export async function GET() {
     const { data, error: failed } = await supabase
       .from("crm_docs").select("collection, id, data")
       .order("collection").order("id").range(from, from + PAGE - 1);
-    if (failed) return reply({ error: "read_failed" }, 500);
+    if (failed) return reply({ error: "read_failed", reason: { code: failed.code, message: failed.message }, setup: setup() }, 500);
     for (const row of data) if (docs[row.collection]) docs[row.collection][row.id] = row.data;
     if (data.length < PAGE) break;
   }
