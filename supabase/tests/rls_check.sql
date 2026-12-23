@@ -31,3 +31,27 @@ do $$ declare u text; begin
   end loop;
   raise notice 'ok: accounts off the list, or unconfirmed, get nothing';
 end $$;
+
+-- Public view (run after 0002): signed-out visitors can read, and still cannot change anything.
+reset role;
+\i supabase/migrations/0002_public_view.sql
+set role anon;
+select set_config('request.jwt.claim.sub','',false);
+do $$ begin
+  if not exists (select 1 from public.crm_docs) then raise exception 'FAILED: signed-out cannot view'; end if;
+  begin insert into public.crm_docs(collection,id,data) values ('leads','q','{}'); raise exception 'FAILED: anon add'; exception when insufficient_privilege then null; end;
+  begin update public.crm_docs set data='{}'; raise exception 'FAILED: anon edit'; exception when insufficient_privilege then null; end;
+  begin delete from public.crm_docs; raise exception 'FAILED: anon delete'; exception when insufficient_privilege then null; end;
+  begin perform 1 from public.allowed_emails; raise exception 'FAILED: anon sees team list'; exception when insufficient_privilege then null; end;
+  raise notice 'ok: visitors view only';
+end $$;
+reset role;
+set role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-00000000000b',false);
+do $$ declare n int; begin
+  update public.crm_docs set data='{}'; get diagnostics n = row_count;
+  if n <> 0 then raise exception 'FAILED: stranger edit'; end if;
+  delete from public.crm_docs; get diagnostics n = row_count;
+  if n <> 0 then raise exception 'FAILED: stranger delete'; end if;
+  raise notice 'ok: signed-in stranger views only';
+end $$;

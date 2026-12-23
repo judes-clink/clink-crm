@@ -1,14 +1,14 @@
 # Clink! CRM
 
 The Clink team's CRM: events and leads, to-do lists, mega calendar, Telegram tasks and the cLINK library.
-The site runs on Netlify and keeps its data in Supabase. Nobody sees anything without signing in.
+Anyone with the link can view it; only the team can sign in and change it. The site runs on Netlify and keeps its data in Supabase. 
 
 ## Set it up once
 
 ### 1. Database (Supabase)
 
 1. Create a project in the **Singapore** region. Keep the database password in your password manager.
-2. Open **SQL Editor > New query**, paste in `supabase/migrations/0001_crm.sql` and click **Run**.
+2. Open **SQL Editor > New query**, paste in `supabase/migrations/0001_crm.sql` and click **Run**. Then run `supabase/migrations/0002_public_view.sql` the same way if people without a login should be able to view.
 3. Under **Authentication > Sign In / Providers**, switch off **Allow new users to sign up**.
 
 ### 2. Website (Netlify)
@@ -28,7 +28,7 @@ Netlify's free plan has a monthly allowance, and each deploy to the live site us
 2. Under **Authentication > Users > Add user > Create new user**, enter the same email and a password, with **Auto Confirm User** on.
    Send them the password through your password manager.
 
-To remove someone, delete their row from `allowed_emails`. They lose access straight away.
+To remove someone, delete their row from `allowed_emails`. They lose the ability to edit straight away.
 
 ## How it works
 
