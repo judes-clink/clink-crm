@@ -7,15 +7,6 @@ const PAGE = 1000;
 const reply = (body: object, status = 200) =>
   NextResponse.json(body, { status, headers: { "cache-control": "private, no-store" } });
 
-// Says which database the site is pointed at and what kind of key it has, never the key itself.
-function setup() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
-  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? "";
-  const address = /^\s*https:\/\/[a-z0-9]+\.supabase\.co[\/a-z0-9]*\s*$/i.test(url) ? url : "not a Supabase project address";
-  const kind = key.startsWith("sb_publishable_") ? "publishable" : key.startsWith("sb_secret_") ? "secret" : key.startsWith("eyJ") ? "legacy" : key ? "unrecognised" : "missing";
-  return { address, key: kind, keyHasSpaces: key !== key.trim() };
-}
-
 async function teamClient() {
   const supabase = await createClient();
   const { data } = await supabase.auth.getClaims();
@@ -23,7 +14,7 @@ async function teamClient() {
   return { supabase };
 }
 
-// A bad address or key can make the database client throw, so report that too instead of an empty error page.
+// Report a failure to reach the database instead of an empty error page.
 export async function GET() {
   try {
     return await readAll();
@@ -31,7 +22,7 @@ export async function GET() {
     const message = e instanceof Error ? e.message : "unknown";
     // Never echo a key that ended up in an error message.
     const safe = message.replace(/(sb_|eyJ)[A-Za-z0-9._-]+/g, "[key]").slice(0, 200);
-    return reply({ error: "read_failed", reason: { message: safe }, setup: setup() }, 500);
+    return reply({ error: "read_failed", reason: { message: safe } }, 500);
   }
 }
 
@@ -46,7 +37,7 @@ async function readAll() {
     const { data, error: failed } = await supabase
       .from("crm_docs").select("collection, id, data")
       .order("collection").order("id").range(from, from + PAGE - 1);
-    if (failed) return reply({ error: "read_failed", reason: { code: failed.code, message: failed.message }, setup: setup() }, 500);
+    if (failed) return reply({ error: "read_failed", reason: { code: failed.code, message: failed.message } }, 500);
     for (const row of data) if (docs[row.collection]) docs[row.collection][row.id] = row.data;
     if (data.length < PAGE) break;
   }

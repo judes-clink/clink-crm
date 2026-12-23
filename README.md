@@ -14,8 +14,7 @@ Anyone with the link can view it; only the team can sign in and change it. The s
 ### 2. Website (Netlify)
 
 1. Click **Add new project > Import an existing project**, choose GitHub and pick this repository.
-2. Under **Environment variables**, add these two values from Supabase (**Project Settings > API Keys**):
-   `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`.
+2. No environment variables are needed. The Supabase address and publishable key are in `lib/supabase/config.ts`.
 3. Click **Deploy**. To use `crm.clink.asia`, add it under **Domain management** and create the DNS record Netlify shows.
 
 Never add the Supabase *secret* key. This site doesn't need it.
