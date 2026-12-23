@@ -1,9 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
+  // crm/index.html is read when the page is served, so it has to be shipped with the site.
+  outputFileTracingIncludes: { "/": ["./crm/index.html"] },
   turbopack: {
     rules: {
       "*.css": {

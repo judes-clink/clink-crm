@@ -1,0 +1,61 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { createClient } from "@/lib/supabase/server";
+
+// Reads and writes CRM records as the signed-in person. Row Level Security decides what is allowed.
+const COLLECTIONS = ["leads", "projects", "links", "team", "calendar", "todos", "tgtasks", "tgdigests", "todoprefs"];
+const PAGE = 1000;
+const reply = (body: object, status = 200) =>
+  NextResponse.json(body, { status, headers: { "cache-control": "private, no-store" } });
+
+async function teamClient() {
+  const supabase = await createClient();
+  const { data } = await supabase.auth.getClaims();
+  if (!data?.claims) return { error: reply({ error: "signed_out" }, 401) };
+  return { supabase };
+}
+
+export async function GET() {
+  const { supabase, error } = await teamClient();
+  if (error) return error;
+  const { data: allowed } = await supabase.rpc("is_team");
+  if (!allowed) return reply({ error: "not_on_team" }, 403);
+
+  const docs: Record<string, Record<string, unknown>> = Object.fromEntries(COLLECTIONS.map((c) => [c, {}]));
+  for (let from = 0; ; from += PAGE) {
+    const { data, error: failed } = await supabase
+      .from("crm_docs").select("collection, id, data")
+      .order("collection").order("id").range(from, from + PAGE - 1);
+    if (failed) return reply({ error: "read_failed" }, 500);
+    for (const row of data) if (docs[row.collection]) docs[row.collection][row.id] = row.data;
+    if (data.length < PAGE) break;
+  }
+  return reply({ docs });
+}
+
+async function target(request: NextRequest) {
+  // A JSON content type can't be sent from another website without the browser asking first.
+  if (!request.headers.get("content-type")?.startsWith("application/json")) return null;
+  const body = await request.json().catch(() => null);
+  if (!body || !COLLECTIONS.includes(body.collection) || !/^[A-Za-z0-9_-]{1,128}$/.test(body.id ?? "")) return null;
+  return body as { collection: string; id: string; data?: unknown };
+}
+
+export async function PUT(request: NextRequest) {
+  const { supabase, error } = await teamClient();
+  if (error) return error;
+  const body = await target(request);
+  if (!body || typeof body.data !== "object" || body.data === null || Array.isArray(body.data)) return reply({ error: "bad_request" }, 400);
+  const { error: failed } = await supabase
+    .from("crm_docs").upsert({ collection: body.collection, id: body.id, data: body.data });
+  return failed ? reply({ error: "write_failed" }, failed.code === "42501" ? 403 : 500) : reply({ ok: true });
+}
+
+export async function DELETE(request: NextRequest) {
+  const { supabase, error } = await teamClient();
+  if (error) return error;
+  const body = await target(request);
+  if (!body) return reply({ error: "bad_request" }, 400);
+  const { error: failed } = await supabase
+    .from("crm_docs").delete().eq("collection", body.collection).eq("id", body.id);
+  return failed ? reply({ error: "delete_failed" }, 500) : reply({ ok: true });
+}
