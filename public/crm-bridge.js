@@ -1,7 +1,8 @@
 /* Connects crm/index.html to this site's database.
    Inside Claude the page gets its storage from window.claude; here this script provides the same few calls. */
 (() => {
-  const EVERY = 15000; // how often to look for teammates' changes while the page is open
+  const EVERY = 30000; // how often to look for teammates' changes while the page is open
+  const IDLE = 600000; // after 10 minutes without a tap or key, stop looking until someone is back
   const subs = {};
   let docs = null, last = "", writes = 0, busy = null, offline = false;
 
@@ -59,7 +60,10 @@
   };
   window.claude = { use: async (name) => (name === "db" ? db : name === "user" ? { can: async () => true } : null) };
 
-  setInterval(() => { if (!document.hidden) load(); }, EVERY);
+  let active = Date.now();
+  const back = () => { const away = Date.now() - active > IDLE; active = Date.now(); if (away) load(); };
+  ["pointerdown", "pointermove", "keydown", "scroll"].forEach((e) => addEventListener(e, back, { passive: true, capture: true }));
+  setInterval(() => { if (!document.hidden && Date.now() - active < IDLE) load(); }, EVERY);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
   addEventListener("DOMContentLoaded", () => {
     const foot = document.querySelector(".side-foot"), settings = document.querySelector("#v-settings .setgrid");

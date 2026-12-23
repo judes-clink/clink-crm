@@ -1,7 +1,7 @@
 # Clink! CRM
 
 The Clink team's CRM: events and leads, to-do lists, mega calendar, Telegram tasks and the cLINK library.
-The site runs on Vercel and keeps its data in Supabase. Nobody sees anything without signing in.
+The site runs on Netlify and keeps its data in Supabase. Nobody sees anything without signing in.
 
 ## Set it up once
 
@@ -11,14 +11,15 @@ The site runs on Vercel and keeps its data in Supabase. Nobody sees anything wit
 2. Open **SQL Editor > New query**, paste in `supabase/migrations/0001_crm.sql` and click **Run**.
 3. Under **Authentication > Sign In / Providers**, switch off **Allow new users to sign up**.
 
-### 2. Website (Vercel)
+### 2. Website (Netlify)
 
-1. Click **Add New > Project** and import this repository.
-2. Under **Environment Variables**, add these two values from Supabase (**Project Settings > API Keys**):
+1. Click **Add new project > Import an existing project**, choose GitHub and pick this repository.
+2. Under **Environment variables**, add these two values from Supabase (**Project Settings > API Keys**):
    `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`.
-3. Click **Deploy**. To use `crm.clink.asia`, add it under **Settings > Domains** and create the DNS record Vercel shows.
+3. Click **Deploy**. To use `crm.clink.asia`, add it under **Domain management** and create the DNS record Netlify shows.
 
 Never add the Supabase *secret* key. This site doesn't need it.
+Netlify's free plan has a monthly allowance, and each deploy to the live site uses some of it. Put changes in one pull request rather than many.
 
 ### 3. Give someone access
 
@@ -32,7 +33,7 @@ To remove someone, delete their row from `allowed_emails`. They lose access stra
 ## How it works
 
 - `crm/index.html` is the CRM page, the same file as the Claude version. `public/crm-bridge.js` connects it to `/api/docs`, which saves each record in the `crm_docs` table.
-- Changes by teammates appear within about 15 seconds. If two people edit the same record at the same moment, the last save wins.
+- Changes by teammates appear within about 30 seconds. If two people edit the same record at the same moment, the last save wins.
 - The database checks every request against the team list (Row Level Security), so hiding a button is never the only protection.
 - Don't store passwords in the cLINK library. Note where the login lives instead.
 - Don't commit CRM data to this repository.
