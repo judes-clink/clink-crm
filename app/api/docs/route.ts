@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 
-// Reads and writes CRM records as the signed-in person. Row Level Security decides what is allowed.
+// Anyone can read CRM records; only the team can change them. Row Level Security decides what is allowed.
 const COLLECTIONS = ["leads", "projects", "links", "team", "calendar", "todos", "tgtasks", "tgdigests", "todoprefs"];
 const PAGE = 1000;
 const reply = (body: object, status = 200) =>
@@ -15,10 +15,10 @@ async function teamClient() {
 }
 
 export async function GET() {
-  const { supabase, error } = await teamClient();
-  if (error) return error;
-  const { data: allowed } = await supabase.rpc("is_team");
-  if (!allowed) return reply({ error: "not_on_team" }, 403);
+  const supabase = await createClient();
+  const { data: session } = await supabase.auth.getClaims();
+  const signedIn = Boolean(session?.claims);
+  const canEdit = signedIn && (await supabase.rpc("is_team")).data === true;
 
   const docs: Record<string, Record<string, unknown>> = Object.fromEntries(COLLECTIONS.map((c) => [c, {}]));
   for (let from = 0; ; from += PAGE) {
@@ -29,7 +29,7 @@ export async function GET() {
     for (const row of data) if (docs[row.collection]) docs[row.collection][row.id] = row.data;
     if (data.length < PAGE) break;
   }
-  return reply({ docs });
+  return reply({ docs, signedIn, canEdit });
 }
 
 async function target(request: NextRequest) {

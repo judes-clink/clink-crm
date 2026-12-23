@@ -5,6 +5,7 @@
   const IDLE = 600000; // after 10 minutes without a tap or key, stop looking until someone is back
   const subs = {};
   let docs = null, last = "", writes = 0, busy = null, offline = false;
+  let access = null; // { signedIn, canEdit }, from the server
 
   const snapshot = (c) => ({
     docs: Object.entries(docs[c] || {}).map(([id, v]) => ({ id, exists: true, data: () => v })),
@@ -27,6 +28,8 @@
         const out = await call("GET");
         if (offline) { offline = false; note(""); }
         if (before !== writes) return; // something was saved meanwhile, so this copy is already old
+        access = { signedIn: out.signedIn, canEdit: out.canEdit };
+        account();
         const text = JSON.stringify(out.docs);
         if (text === last) return;
         const old = docs || {};
@@ -35,7 +38,7 @@
       } catch (e) {
         if (e.message === "signed_out") return;
         offline = true;
-        note(e.status === 403 ? "This account isn't on the Clink team list yet. Ask Judy or Nathan to add it." : "Can't reach the saved data. Trying again shortly.");
+        note("Can't reach the saved data. Trying again shortly.");
       } finally { busy = null; }
     })();
   }
@@ -58,20 +61,32 @@
       onSnapshot(next) { (subs[c] ||= []).push({ next }); if (docs) next(snapshot(c)); else load(); },
     }),
   };
-  window.claude = { use: async (name) => (name === "db" ? db : name === "user" ? { can: async () => true } : null) };
+  window.claude = { use: async (name) => (name === "db" ? db : name === "user" ? { can: async () => { await load(); return access?.canEdit !== false; } } : null) };
 
   let active = Date.now();
   const back = () => { const away = Date.now() - active > IDLE; active = Date.now(); if (away) load(); };
   ["pointerdown", "pointermove", "keydown", "scroll"].forEach((e) => addEventListener(e, back, { passive: true, capture: true }));
   setInterval(() => { if (!document.hidden && Date.now() - active < IDLE) load(); }, EVERY);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
-  addEventListener("DOMContentLoaded", () => {
+  // "Sign in to edit" for visitors, "Log out" for people who are signed in.
+  function account() {
+    if (document.readyState === "loading") return addEventListener("DOMContentLoaded", account, { once: true });
     const foot = document.querySelector(".side-foot"), settings = document.querySelector("#v-settings .setgrid");
-    const button = () => {
-      const f = document.createElement("form"); f.method = "post"; f.action = "/auth/signout";
-      f.innerHTML = '<button class="btn sm ghost" style="margin-top:10px">Log out</button>'; return f;
+    const state = !access.signedIn ? "out" : access.canEdit ? "team" : "other";
+    if (!foot || foot.dataset.state === state) return;
+    foot.dataset.state = state;
+    const control = () => {
+      const el = document.createElement("form");
+      el.className = "crm-account";
+      el.method = access.signedIn ? "post" : "get";
+      el.action = access.signedIn ? "/auth/signout" : "/login";
+      el.innerHTML = `<button class="btn sm ghost" style="margin-top:10px">${access.signedIn ? "Log out" : "Sign in to edit"}</button>`;
+      return el;
     };
-    if (foot) { foot.textContent = "Shared with the Clink team."; foot.append(button()); foot.querySelector("button").style.color = "inherit"; }
-    if (settings) settings.append(button()); // phones don't show the sidebar
-  });
+    document.querySelectorAll(".crm-account").forEach((el) => el.remove());
+    foot.textContent = { out: "Viewing only.", team: "Shared with the Clink team.", other: "This account isn't on the team list, so it can only view." }[state];
+    foot.append(control());
+    foot.querySelector("button").style.color = "inherit";
+    settings?.append(control()); // phones don't show the sidebar
+  }
 })();
