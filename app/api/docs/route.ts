@@ -23,7 +23,19 @@ async function teamClient() {
   return { supabase };
 }
 
+// A bad address or key can make the database client throw, so report that too instead of an empty error page.
 export async function GET() {
+  try {
+    return await readAll();
+  } catch (e) {
+    const message = e instanceof Error ? e.message : "unknown";
+    // Never echo a key that ended up in an error message.
+    const safe = message.replace(/(sb_|eyJ)[A-Za-z0-9._-]+/g, "[key]").slice(0, 200);
+    return reply({ error: "read_failed", reason: { message: safe }, setup: setup() }, 500);
+  }
+}
+
+async function readAll() {
   const supabase = await createClient();
   const { data: session } = await supabase.auth.getClaims();
   const signedIn = Boolean(session?.claims);
